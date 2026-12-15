@@ -1,0 +1,53 @@
+name: Build FT images
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ft-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free space for CUDA layers
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build architecture image
+        env:
+          VERSION: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker buildx build --file deploy/multimodal/Dockerfile --platform "linux/$ARCH" \
+            --provenance=false --load \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "dataelement/bisheng-ft:$VERSION-$ARCH" .
+      - name: Check CUDA build and service imports, then push
+        env:
+          VERSION: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="dataelement/bisheng-ft:$VERSION-$ARCH"
+          docker run --rm --network none --entrypoint python "$image" -c \
+            "import platform, torch, torchvision, torchaudio, multimodal_service; assert platform.machine() == {'amd64': 'x86_64', 'arm64': 'aarch64'}['$ARCH']; assert torch.version.cuda; print(torch.__version__, torch.version.cuda)"
+          docker push "$image"

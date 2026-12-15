@@ -1,0 +1,61 @@
+name: Publish FT release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ft-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ github.event.release.tag_name }}
+
+jobs:
+  combine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Verify both architecture images and publish multi-platform tag
+        run: |
+          image="dataelement/bisheng-ft:$VERSION"
+          docker buildx imagetools inspect "$image-amd64"
+          docker buildx imagetools inspect "$image-arm64"
+          docker buildx imagetools create --tag "$image" "$image-amd64" "$image-arm64"
+          docker buildx imagetools inspect "$image"
+  sync_cr:
+    needs: combine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/login-action@v3
+        with:
+          registry: cr.dataelem.com
+          username: ${{ secrets.CR_DOCKERHUB_USERNAME }}
+          password: ${{ secrets.CR_DOCKERHUB_TOKEN }}
+      - name: Mirror architecture image to CR
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="dataelement/bisheng-ft:$VERSION-$ARCH"
+          docker pull --platform "linux/$ARCH" "$image"
+          docker tag "$image" "cr.dataelem.com/$image"
+          docker push "cr.dataelem.com/$image"
