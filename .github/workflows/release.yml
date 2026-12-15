@@ -38,8 +38,10 @@ jobs:
         include:
           - arch: amd64
             runner: ubuntu-24.04
+            suffix: ''
           - arch: arm64
             runner: ubuntu-24.04-arm
+            suffix: '-arm64'
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: docker/login-action@v3
@@ -54,8 +56,10 @@ jobs:
       - name: Mirror architecture image to CR
         env:
           ARCH: ${{ matrix.arch }}
+          SUFFIX: ${{ matrix.suffix }}
         run: |
           image="dataelement/bisheng-ft:$VERSION-$ARCH"
+          target="cr.dataelem.com/dataelement/bisheng-ft:$VERSION$SUFFIX"
           docker pull --platform "linux/$ARCH" "$image"
-          docker tag "$image" "cr.dataelem.com/$image"
-          docker push "cr.dataelem.com/$image"
+          docker tag "$image" "$target"
+          docker push "$target"

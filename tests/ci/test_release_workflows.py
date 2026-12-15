@@ -46,13 +46,16 @@ def test_release_requires_both_images_before_publishing(docker, missing):
                             'dataelement/bisheng-ft:v1.0.0-amd64', 'dataelement/bisheng-ft:v1.0.0-arm64']]
 
 
-@pytest.mark.parametrize('arch', ['amd64', 'arm64'])
-def test_cr_retains_architecture_suffix(docker, arch):
+@pytest.mark.parametrize('arch,suffix', [('amd64', ''), ('arm64', '-arm64')])
+def test_cr_uses_default_amd64_tag_and_suffixed_arm64_tag(docker, arch, suffix):
     env, calls = docker
-    result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script('sync_cr')], env={**env, 'ARCH': arch})
+    workflow = yaml.load((ROOT / '.github/workflows/release.yml').read_text(), Loader=yaml.BaseLoader)
+    matrix = workflow['jobs']['sync_cr']['strategy']['matrix']['include']
+    assert next(row for row in matrix if row['arch'] == arch)['suffix'] == suffix
+    result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script('sync_cr')], env={**env, 'ARCH': arch, 'SUFFIX': suffix})
     assert result.returncode == 0
     assert [json.loads(row) for row in calls.read_text().splitlines()] == [
         ['pull', '--platform', f'linux/{arch}', f'dataelement/bisheng-ft:v1.0.0-{arch}'],
-        ['tag', f'dataelement/bisheng-ft:v1.0.0-{arch}', f'cr.dataelem.com/dataelement/bisheng-ft:v1.0.0-{arch}'],
-        ['push', f'cr.dataelem.com/dataelement/bisheng-ft:v1.0.0-{arch}'],
+        ['tag', f'dataelement/bisheng-ft:v1.0.0-{arch}', f'cr.dataelem.com/dataelement/bisheng-ft:v1.0.0{suffix}'],
+        ['push', f'cr.dataelem.com/dataelement/bisheng-ft:v1.0.0{suffix}'],
     ]

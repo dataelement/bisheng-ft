@@ -57,7 +57,7 @@ python -m pytest tests/sft_server -q
 ## 镜像构建和发布
 
 - 推送 `v*` tag：GitHub Actions 在原生 AMD64 / ARM64 runner 分别构建并检查服务导入和 CUDA 编译版本，推送 `dataelement/bisheng-ft:<tag>-amd64` 与 `<tag>-arm64` 到 Docker Hub。
-- 等两个构建成功后，在 GitHub 发布对应 tag 的 Release：合并为 Docker Hub 的 `dataelement/bisheng-ft:<tag>` 多架构镜像，再将两个带架构后缀的镜像分别同步到 `cr.dataelem.com/dataelement/bisheng-ft:<tag>-amd64` 和 `<tag>-arm64`。缺少任一架构镜像时发布失败，可在构建完成后重新运行 Release 流水线。
+- 等两个构建成功后，在 GitHub 发布对应 tag 的 Release：合并为 Docker Hub 的 `dataelement/bisheng-ft:<tag>` 多架构镜像，再同步到 CR：AMD64 使用不带后缀的 `cr.dataelem.com/dataelement/bisheng-ft:<tag>`，ARM64 使用 `cr.dataelem.com/dataelement/bisheng-ft:<tag>-arm64`。缺少任一架构镜像时发布失败，可在构建完成后重新运行 Release 流水线。
 - 仓库或组织需配置 Secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`、`CR_DOCKERHUB_USERNAME`、`CR_DOCKERHUB_TOKEN`。Docker Hub 账号需要推送 `dataelement/bisheng-ft` 的权限；CR 账号需要对应仓库写权限。
 - AMD64 保留 PyTorch 2.6 / CUDA 12.4 基础镜像；ARM64 使用官方 PyTorch 2.6 CUDA 12.6 wheel，面向 Linux ARM64 NVIDIA CUDA 主机，不包含 Jetson 专用适配。部署时驱动须兼容对应 CUDA 运行时。构建检查不代替真实 GPU 训练验收。
 - 已移除 Drone tag 构建和继承的 LlamaFactory PyPI 发布入口；本流程不自动创建 Release，也不自动部署服务器。
